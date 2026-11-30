@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,4 +19,8 @@ public interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
     @Transactional
     @Query("UPDATE OrderEntity o SET o.status = :status WHERE o.id = :orderId")
     int updateStatus(@Param("orderId") UUID orderId, @Param("status") String status);
+
+    @Modifying
+    @Query("UPDATE OrderEntity o SET o.status = :status WHERE o.id IN :orderIds")
+    int updateStatusBatch(@Param("orderIds") Collection<UUID> orderIds, @Param("status") String status);
 }

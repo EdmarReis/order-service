@@ -1,5 +1,6 @@
 package org.order.adapters.out.persistence;
 
+import jakarta.transaction.Transactional;
 import org.order.core.domain.Order;
 import org.order.core.domain.OrderItem;
 import org.order.core.ports.out.SaveOrderPort;
@@ -7,10 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 @Component
 public class OrderPersistenceAdapter implements SaveOrderPort {
@@ -40,6 +38,7 @@ public class OrderPersistenceAdapter implements SaveOrderPort {
     }
 
     @Override
+    @Transactional
     public int updateStatus(UUID orderId, String status) {
         return repository.updateStatus(orderId, status);
     }
@@ -82,5 +81,14 @@ public class OrderPersistenceAdapter implements SaveOrderPort {
                 saved.getCreatedAt(),
                 domainItems
         );
+    }
+
+    @Override
+    @Transactional
+    public int updateStatusBatch(Collection<UUID> orderIds, String status) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return 0;
+        }
+        return repository.updateStatusBatch(orderIds, status);
     }
 }

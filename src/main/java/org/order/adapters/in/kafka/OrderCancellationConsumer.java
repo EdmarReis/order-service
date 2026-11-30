@@ -5,11 +5,11 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.order.core.usecase.CancelOrderUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -24,25 +24,29 @@ public class OrderCancellationConsumer {
         this.objectMapper = objectMapper;
     }
 
-    @KafkaListener(topics = "order.canceled", groupId = "order-service-cancellation-group", concurrency = "4")
-    public void consumeOrderCanceled(
-            ConsumerRecord<String, String> record,
-            @Header(value = "X-Correlation-ID", required = false) String correlationId) {
+    @KafkaListener(
+            topics = "order.canceled",
+            groupId = "order-service-cancellation-group",
+            concurrency = "6",
+            containerFactory = "batchFactory"
+    )
+    public void consumeOrderCanceledBatch(List<ConsumerRecord<String, String>> records) {
+        List<UUID> orderIds = new ArrayList<>(records.size());
 
-        if (correlationId != null && !correlationId.isBlank()) {
-            MDC.put("correlationId", correlationId);
+        for (ConsumerRecord<String, String> record : records) {
+            try {
+                OrderCanceledPayload payload = objectMapper.readValue(record.value(), OrderCanceledPayload.class);
+                if (payload.getOrderId() != null) {
+                    orderIds.add(payload.getOrderId());
+                }
+            } catch (Exception e) {
+                log.error("Erro ao desserializar cancelamento do pedido no lote (offset {}): {}",
+                        record.offset(), e.getMessage(), e);
+            }
         }
 
-        try {
-            log.info("Evento [order.canceled] capturado no Order Service! Payload: {}", record.value());
-            OrderCanceledPayload payload = objectMapper.readValue(record.value(), OrderCanceledPayload.class);
-
-            cancelOrderUseCase.execute(payload.getOrderId());
-
-        } catch (Exception e) {
-            log.error("Erro ao processar o cancelamento do pedido no Order Service: {}", e.getMessage(), e);
-        } finally {
-            MDC.clear();
+        if (!orderIds.isEmpty()) {
+            cancelOrderUseCase.executeBatch(orderIds);
         }
     }
 
